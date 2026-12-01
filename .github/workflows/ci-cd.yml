@@ -75,6 +75,11 @@ jobs:
           IMAGE_TAG: ts-api:${{ github.sha }}
         run: python agent-repo/docker_image_identifier.py
 
+      - name: Install Python Dependencies and pytest
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest groq python-dotenv psycopg2-binary
+
       - name: Remediate Critical and High Vulnerabilities
         if: ${{ !inputs.emergency_override && vars.EMERGENCY_OVERRIDE != 'true' }}
         env:
