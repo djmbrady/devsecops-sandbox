@@ -76,70 +76,69 @@ jobs:
         run: python agent-repo/docker_image_identifier.py
 
       - name: Remediate Critical and High Vulnerabilities
-          if: ${{ !inputs.emergency_override && vars.EMERGENCY_OVERRIDE != 'true' }}
-          env:
-            DATABASE_URL: ${{ secrets.DATABASE_URL }}
-            GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-            GITHUB_TOKEN: ${{ secrets.AGENT_REPO_TOKEN }}
-          run: |
-            git config user.name "cve-remediation-bot"
-            git config user.email "cve-remediation-bot@users.noreply.github.com"
-            python agent-repo/run_chunk3.py
-            
+        if: ${{ !inputs.emergency_override && vars.EMERGENCY_OVERRIDE != 'true' }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.AGENT_REPO_TOKEN }}
+        run: |
+          git config user.name "cve-remediation-bot"
+          git config user.email "cve-remediation-bot@users.noreply.github.com"
+          python agent-repo/run_chunk3.py
+          
       - name: Enforce Build Gate on Open Remediation PRs
-          env:
-            DATABASE_URL: ${{ secrets.DATABASE_URL }}
-            REPO_FULL_NAME: ${{ github.repository }}
-            EMERGENCY_OVERRIDE: ${{ inputs.emergency_override || vars.EMERGENCY_OVERRIDE || 'false' }}
-          run: |
-            python - <<'EOF'
-            import os, psycopg2
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          REPO_FULL_NAME: ${{ github.repository }}
+          EMERGENCY_OVERRIDE: ${{ inputs.emergency_override || vars.EMERGENCY_OVERRIDE || 'false' }}
+        run: |
+          python - <<'EOF'
+          import os, psycopg2
+          
+          if os.environ.get("EMERGENCY_OVERRIDE", "false").lower() == "true":
+            print("Emergency override active; bypassing build gate.")
+            raise SystemExit(0)
         
-            if os.environ.get("EMERGENCY_OVERRIDE", "false").lower() == "true":
-                print("Emergency override active; bypassing build gate.")
-                raise SystemExit(0)
+          with psycopg2.connect(os.environ["DATABASE_URL"]) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*) FROM remediation_prs WHERE repo_full_name = %s AND pr_status = 'open'",
+                    (os.environ["REPO_FULL_NAME"],),
+                )
+                open_prs = cur.fetchone()[0]
         
-            with psycopg2.connect(os.environ["DATABASE_URL"]) as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                      "SELECT COUNT(*) FROM remediation_prs WHERE repo_full_name = %s AND pr_status = 'open'",
-                        (os.environ["REPO_FULL_NAME"],),
-                    )
-                    open_prs = cur.fetchone()[0]
-        
-            if open_prs > 0:
-                raise SystemExit(f"Build blocked: {open_prs} open remediation PR(s) exist for {os.environ['REPO_FULL_NAME']}.")
+          if open_prs > 0:
+            raise SystemExit(f"Build blocked: {open_prs} open remediation PR(s) exist for {os.environ['REPO_FULL_NAME']}.")
             print("Build gate passed: no open remediation PRs.")
-            EOF
-        
-
+          EOF
+          
       - name: Enforce Production Gate (Zero Critical/High)
-          env:
-            DATABASE_URL: ${{ secrets.DATABASE_URL }}
-            REPO_FULL_NAME: ${{ github.repository }}
-            EMERGENCY_OVERRIDE: ${{ inputs.emergency_override || vars.EMERGENCY_OVERRIDE || 'false' }}
-          run: |
-            python - <<'EOF'
-            import os, psycopg2
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          REPO_FULL_NAME: ${{ github.repository }}
+          EMERGENCY_OVERRIDE: ${{ inputs.emergency_override || vars.EMERGENCY_OVERRIDE || 'false' }}
+        run: |
+          python - <<'EOF'
+          import os, psycopg2
         
-            if os.environ.get("EMERGENCY_OVERRIDE", "false").lower() == "true":
-                print("Emergency override active; allowing emergency production deployment.")
-                raise SystemExit(0)
-
-            with psycopg2.connect(os.environ["DATABASE_URL"]) as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                      """
-                        SELECT COUNT(*) FROM vulnerabilities
-                        WHERE repo_full_name = %s
-                          AND status = 'open'
-                          AND severity IN ('CRITICAL', 'HIGH')
-                        """,
-                        (os.environ["REPO_FULL_NAME"],),
-                    )
-                    crit_high = cur.fetchone()[0]
-
-            if crit_high > 0:
-                raise SystemExit(f"Deploy blocked: {crit_high} open CRITICAL/HIGH vulnerability/vulnerabilities remain.")
+          if os.environ.get("EMERGENCY_OVERRIDE", "false").lower() == "true":
+            print("Emergency override active; allowing emergency production deployment.")
+            raise SystemExit(0)
+        
+          with psycopg2.connect(os.environ["DATABASE_URL"]) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT COUNT(*) FROM vulnerabilities
+                    WHERE repo_full_name = %s
+                      AND status = 'open'
+                      AND severity IN ('CRITICAL', 'HIGH')
+                    """,
+                    (os.environ["REPO_FULL_NAME"],),
+                )
+                crit_high = cur.fetchone()[0]
+        
+          if crit_high > 0:
+            raise SystemExit(f"Deploy blocked: {crit_high} open CRITICAL/HIGH vulnerability/vulnerabilities remain.")
             print("Production gate passed: zero open CRITICAL/HIGH vulnerabilities.")
-            EOF
+          EOF
