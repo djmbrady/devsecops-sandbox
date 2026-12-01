@@ -1,2 +1,3 @@
+# CVE-2026-14456: Upgrade libcrypto3 to 3.5.8-r0
 groq
 python-dotenv
