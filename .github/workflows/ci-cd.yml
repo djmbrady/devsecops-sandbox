@@ -84,7 +84,7 @@ jobs:
         run: |
           git config user.name "cve-remediation-bot"
           git config user.email "cve-remediation-bot@users.noreply.github.com"
-          python agent-repo/run_chunk3.py
+          python agent-repo/remediate_repo.py
           
       - name: Enforce Build Gate on Open Remediation PRs
         env:
