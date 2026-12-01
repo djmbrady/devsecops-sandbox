@@ -36,11 +36,12 @@ jobs:
       # Optional: keep your raw Trivy check, pinned to a post-incident release with the v prefix
       - name: Run Trivy Vulnerability Scanner
         uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_DB_REPOSITORY: "ghcr.io/aquasecurity/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2"
         with:
-          image-ref: 'ts-api:${{ github.sha }}'
-          format: 'table'
-          exit-code: '0'
-          severity: 'CRITICAL,HIGH'
+          scan-type: "image"
+          image-ref: "ts-api:${{ github.sha }}"
+          scan-ref: "."
 
       # Checkout the separate CVE Identification Agent repository into ./agent-repo
       - name: Checkout CVE Identification Agent
