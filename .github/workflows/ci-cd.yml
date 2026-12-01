@@ -86,7 +86,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GITHUB_TOKEN: ${{ secrets.AGENT_REPO_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.CROSS_REPO_TOKEN }}
           TEST_CMD: "python -m pytest"
         run: |
           git config user.name "cve-remediation-bot"
